@@ -813,7 +813,8 @@ function fatAdjust(base,delta,p,rough,rec){
     if(p.type!=='w'||!(s.w>0))return{w:s.w,r:Math.max(1,Math.min(s.r+1,Math.round(s.r*f)))};
     const e=s.w*(1+(s.r+2)/30)*f;const r=Math.min(s.r+1,Math.round(30*(e/s.w-1)-2));
     if(r>=p.min)return{w:s.w,r:Math.min(p.max,r)};
-    let w=flo(e/(1+(p.min+2)/30),p.inc);if(!(w>0))w=s.w;
+    if(p.inc>0&&p.inc/s.w>.12)return{w:s.w,r:Math.max(1,Math.min(p.max,r))};
+    let w=rnd(e/(1+(p.min+2)/30),p.inc);if(!(w>0)||w>s.w)w=s.w;
     return{w,r:p.min};
   });
   return{sets,pct:Math.round((1-f)*100),why:why.join('+')};
@@ -1367,14 +1368,19 @@ function tick(i,j){
   wake();
 }
 function autoFill(it,j,e){const s=it.sets[j],ex=EX(it.exId),t=ex.type;if(!s||s.k||!s.done)return'';
-  const nx=it.sets.slice(j+1).filter(x=>!x.k&&!x.done&&!x.touched&&(x.auto||!(num(x.w)>0||num(x.r)>0||num(x.rl)>0||num(x.rr)>0)));if(!nx.length)return'';
-  const r=num(s.r);if(!(r>0))return'';const inc=incOf(ex),f=e||(S.settings.fail?'fail':'good');let w=t==='t'?0:num(s.w),n=r,msg='';
+  const inc=incOf(ex),pw=num(s.pw!=null?s.pw:s.tw),off=t!=='t'&&pw>0&&Math.abs(num(s.w)-pw)>=Math.max(inc*.5,.01);
+  const empty=x=>!(num(x.w)>0||num(x.r)>0||num(x.rl)>0||num(x.rr)>0);
+  const nx=it.sets.slice(j+1).filter(x=>!x.k&&!x.done&&!x.touched&&(x.auto||empty(x)||off));if(!nx.length)return'';
+  const r=num(s.r);if(!(r>0))return'';const f=e||(S.settings.fail?'fail':'good');let w=t==='t'?0:num(s.w),n=r,msg='';
   if(f==='easy'&&t!=='t'&&inc>0&&(t==='w'||w>0)){w=rnd(w+inc,inc);msg='Felt easy, so the next set goes up to '+fmtW(w)+' kg.'}
   else if(f==='fail'&&t==='w'&&r<it.min&&inc>0&&flo(w*.9,inc)>0){w=flo(w*.9,inc);n=it.min;msg='Under '+it.min+' at failure, so the next set drops to '+fmtW(w)+' kg.'}
   else if(f==='fail')n=Math.max(1,r-Math.max(1,Math.round(r*.15)));
   else if(f==='hard')n=Math.max(1,r-1);
-  n=t==='t'?Math.round(n):Math.round(n);
-  nx.forEach(x=>{if(t!=='t'&&(t==='w'||w>0)){x.w=w;x.tw=w}x.r=n;x.rl=n;x.rr=n;x.tr=n;x.auto=true});
+  n=Math.round(n);let first=null;
+  nx.forEach(x=>{let xw=w,xn=n;
+    if(off){if(x.pw==null)x.pw=num(x.tw);const ratio=x.pw>0?x.pw/pw:1;if(ratio<.95){xw=Math.max(inc||0,rnd(w*ratio,inc));xn=r}}
+    if(t!=='t'&&(t==='w'||xw>0)){x.w=xw;x.tw=xw}x.r=xn;x.rl=xn;x.rr=xn;x.tr=xn;x.auto=true;if(!first)first=[xw,xn]});
+  if(off&&!msg&&first)msg='You went '+fmtW(s.w)+' kg, so the next set follows: '+(t==='w'||first[0]>0?fmtW(first[0])+' kg × ':'')+first[1]+'.';
   return msg}
 function setEffort(i,j,e){const ses=S.active.w;if(!ses)return;const it=ses.items[i],s=it&&it.sets[j];if(!s)return;s.e=e;if(QE&&QE.i===i&&QE.j===j)QE=null;
   const ex=EX(it.exId),inc=incOf(ex);let msg='';
@@ -1587,7 +1593,7 @@ window.addEventListener('pagehide',persistNow);
 window.addEventListener('online',()=>kick());
 
 /* ---------- help + feedback ---------- */
-const VER='5.4';
+const VER='5.4.1';
 const FBK={bug:['Bug','Something broke or looked wrong'],idea:['Idea','A feature or change you\'d like'],confusing:['Confusing','You weren\'t sure what to do'],love:['Love it','Something that works really well']};
 let FB={k:'bug',t:'',inc:true};
 function helpSheet(){openSheet('<h2>Help</h2><div class="opts"><button data-act="tour"><b>How 2 Hard works</b><span>A one-minute flick-through of every feature.</span></button><button data-act="feedback"><b>Send feedback</b><span>Found a bug, got stuck or have an idea? Send it in a few taps.</span></button></div>')}
