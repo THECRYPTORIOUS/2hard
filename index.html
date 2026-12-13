@@ -1357,22 +1357,22 @@ function paintRest(){const bar=$('#rest');if(!T||!S.active.w){if(!bar.hidden){ba
   const bt=$('#bigt');if(bt){bt.textContent=left>0?mmss(Math.ceil(left)):'Go';const rg=bt.parentNode;rg.classList.toggle('go',left<=0);const pr=$('#rprg');if(pr){pr.setAttribute('stroke-dashoffset',(RC*p).toFixed(1));if(left<=0)pr.setAttribute('stroke','#3FE0A0')}}}
 /* ---------- plan today's workout: time + focus, best order, swaps ---------- */
 const ROLE={
- cpress:{m:'chest',re:/bench|chest press|push ?up|dip|press/,no:/incline|fly|close grip/,pool:['bench','dbbench','chestpress','dips','pushup','declinebench'],r:[6,10]},
- ipress:{m:'chest',re:/incline/,no:/fly|curl/,pool:['incdb','incbench','smithinc'],r:[8,12]},
+ cpress:{m:'chest',big:1,re:/bench|chest press|push ?up|dip|press/,no:/incline|fly|close grip/,pool:['bench','dbbench','chestpress','dips','pushup','declinebench'],r:[6,10]},
+ ipress:{m:'chest',big:1,re:/incline/,no:/fly|curl/,pool:['incdb','incbench','smithinc'],r:[8,12]},
  fly:{m:'chest',re:/fly|pec|crossover/,pool:['cablefly','pecdeck','dbfly','lowhighfly'],r:[12,15]},
  vpull:{m:'back',re:/pull ?down|pull ?up|chin|muscle up|lat pull/,no:/straight/,pool:['latpull','pullup','closepull','chinup','salatpull'],r:[8,12]},
- hrow:{m:'back',re:/row/,no:/upright/,pool:['cablerow','chestrow','bbrow','tbar','dbrow','sacablerow'],r:[8,12]},
+ hrow:{m:'back',big:1,re:/row/,no:/upright/,pool:['cablerow','chestrow','bbrow','tbar','dbrow','sacablerow'],r:[8,12]},
  lat:{m:'back',re:/straight ?arm|pullover|prayer/,pool:['straightarm'],r:[12,15]},
  traps:{m:'back',re:/shrug/,pool:['shrug'],r:[10,15]},
- ohp:{m:'fdelt',re:/press/,pool:['dbohp','machineohp','ohp','arnold'],r:[8,12]},
+ ohp:{m:'fdelt',big:1,re:/press/,pool:['dbohp','machineohp','ohp','arnold'],r:[8,12]},
  side:{m:'sdelt',pool:['latraise','cablelat','machinelat'],r:[12,15]},
  rear:{m:'rdelt',pool:['revfly','facepull'],r:[12,15]},
  tri:{m:'triceps',pool:['pushdown','ohext','skull','dbext','sapushdown'],r:[10,15]},
  bi:{m:'biceps',pool:['dbcurl','ezcurl','inccurl','hammer','cablecurl','preacher','bbcurl','concurl'],r:[10,15]},
- squat:{m:'quads',re:/squat|leg press|hack|pendulum|belt/,no:/split|bulgarian|goblet|single|calf/,pool:['squat','hack','legpress','smithsquat','frontsquat'],r:[6,10]},
+ squat:{m:'quads',big:1,re:/squat|leg press|hack|pendulum|belt/,no:/split|bulgarian|goblet|single|calf/,pool:['squat','hack','legpress','smithsquat','frontsquat'],r:[6,10]},
  single:{m:'quads',re:/split|bulgarian|lunge|step|single|pistol|cossack/,pool:['bss','lunge','stepup','sllegpress','goblet'],r:[8,12]},
  quad:{m:'quads',re:/extension/,pool:['legext','sllegext'],r:[12,15]},
- hinge:{m:'hamstrings',re:/romanian|rdl|deadlift|good morning|stiff/,pool:['rdl','dbrdl','slrdl'],r:[8,10]},
+ hinge:{m:'hamstrings',big:1,re:/romanian|rdl|deadlift|good morning|stiff/,pool:['rdl','dbrdl','slrdl'],r:[8,10]},
  ham:{m:'hamstrings',re:/curl|nordic/,pool:['lyingcurl','seatedcurl','sllegcurl'],r:[10,15]},
  glute:{m:'glutes',pool:['hipthrust','abductor','cablekick','kbswing'],r:[10,15]},
  calf:{m:'calves',pool:['standcalf','seatcalf','lpcalf'],r:[10,15]},
@@ -1398,8 +1398,11 @@ function roleCands(rk){const R=ROLE[rk],out=[];if(!R)return out;const add=id=>{i
   allEx().forEach(e=>{const n=e.name.toLowerCase();if(e.m===R.m&&(!R.re||R.re.test(n))&&!(R.no&&R.no.test(n)))add(e.id)});return out}
 function roleOf(id){const e=EX(id),n=e.name.toLowerCase();for(const k in ROLE)if(ROLE[k].pool.includes(id))return k;
   for(const k in ROLE){const R=ROLE[k];if(e.m===R.m&&R.re&&R.re.test(n)&&!(R.no&&R.no.test(n)))return k}for(const k in ROLE)if(ROLE[k].m===e.m&&!ROLE[k].re)return k;return null}
-function rankIds(ids,u){return ids.map((id,i)=>[id,u[id]?u[id].n:0,i]).sort((a,b)=>(b[1]-a[1])||(a[2]-b[2])).map(x=>x[0])}
-function pickRole(rk,used,u,av){return rankIds(roleCands(rk),u).find(id=>!used.has(id)&&!av.has(id)&&EX(id).type!=='t')||null}
+/* big-lift slots want something you can load: push-ups, dips and other bodyweight moves only if nothing else is left */
+const BWRE=/push ?ups?|press ?ups?|\bdips?\b|inverted row|pistol|air squat|body ?weight|bodyweight/;
+const isBW=e=>e.eq==='bodyweight'||e.type==='bw'||BWRE.test(e.name.toLowerCase());
+function rankIds(ids,u,rk){const big=rk&&ROLE[rk]&&ROLE[rk].big;return ids.map((id,i)=>[id,u[id]?u[id].n:0,i,big&&isBW(EX(id))?1:0]).sort((a,b)=>(a[3]-b[3])||(b[1]-a[1])||(a[2]-b[2])).map(x=>x[0])}
+function pickRole(rk,used,u,av){return rankIds(roleCands(rk),u,rk).find(id=>!used.has(id)&&!av.has(id)&&EX(id).type!=='t')||null}
 function avoidSet(id,on){const a=new Set(S.settings.avoid||[]);if(on)a.add(id);else a.delete(id);S.settings.avoid=[...a];save('settings')}
 let LH=null,LHS=null;
 function lastHit(){const Ls=sesList();if(LH&&LHS===Ls)return LH;const L={};for(const s of Ls)for(const it of s.items){if(!hard(it.sets).length)continue;const m=EX(it.exId).m;if(L[m]==null)L[m]=s.start}LHS=Ls;LH=L;return L}
@@ -1440,7 +1443,7 @@ function wzGo(){if(S.active.w){toast('Finish or discard the workout you\'re in f
   T=null;saveT();save('active');closeSheet();R={tab:'today'};render();window.scrollTo(0,0);wake()}
 function swapSheet(exId,role,cb,inUse){SW={exId,role:role||roleOf(exId),cb,av:(S.settings.avoid||[]).includes(exId),inUse:new Set(inUse||[])};openSheet(swapHTML())}
 function swapCands(){const u=useMap(),av=new Set(S.settings.avoid||[]),e=EX(SW.exId);const ok=id=>id!==SW.exId&&!SW.inUse.has(id)&&!av.has(id);
-  const r1=SW.role?rankIds(roleCands(SW.role).filter(ok),u):[];const r2=rankIds(allEx().filter(x=>x.m===e.m&&!r1.includes(x.id)&&ok(x.id)).map(x=>x.id),u);return r1.concat(r2).slice(0,10)}
+  const r1=SW.role?rankIds(roleCands(SW.role).filter(ok),u,SW.role):[];const r2=rankIds(allEx().filter(x=>x.m===e.m&&!r1.includes(x.id)&&ok(x.id)).map(x=>x.id),u);return r1.concat(r2).slice(0,10)}
 function swapHTML(){const e=EX(SW.exId),c=swapCands();
   return '<h2>Swap '+esc(e.name)+'</h2><p class="mut sm">Can\'t get on it, or not feeling it? These hit the same muscles. Best matches first.</p><div class="list">'+
   c.map(id=>{const x=EX(id);return '<button class="pi" data-act="swPick" data-id="'+esc(id)+'">'+thumb(id,'m')+'<div><b>'+esc(x.name)+'</b><span>'+mtags(x)+'</span><span>'+(EQ[x.eq]?EQ[x.eq][0]:'')+(x.uni?' · one side at a time':'')+(x.custom?' · custom':'')+'</span></div></button>'}).join('')+'</div>'+
@@ -1729,7 +1732,7 @@ window.addEventListener('pagehide',persistNow);
 window.addEventListener('online',()=>kick());
 
 /* ---------- help + feedback ---------- */
-const VER='5.5.1';
+const VER='5.5.2';
 const FBK={bug:['Bug','Something broke or looked wrong'],idea:['Idea','A feature or change you\'d like'],confusing:['Confusing','You weren\'t sure what to do'],love:['Love it','Something that works really well']};
 let FB={k:'bug',t:'',inc:true};
 function helpSheet(){openSheet('<h2>Help</h2><div class="opts"><button data-act="tour"><b>How 2 Hard works</b><span>A one-minute flick-through of every feature.</span></button><button data-act="feedback"><b>Send feedback</b><span>Found a bug, got stuck or have an idea? Send it in a few taps.</span></button></div>')}
