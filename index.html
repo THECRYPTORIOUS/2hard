@@ -855,9 +855,14 @@ function planItem(it){
   it.ref=R?{t:R.s.start,day:R.s.dayName||'Workout',ctx:R.ctx,fat:R.it.fat||0,rec:recLoad(ex,R.s.start,R.s.id),sets:work(R.it.sets).map(s=>({w:s.w,r:s.r,e:s.e||null,rl:s.rl,rr:s.rr,rp:s.rp||0,tr:s.tr,q:s.q||null})),xs:R.it.sets.filter(s=>s.k==='d'||s.k==='m').map(s=>({k:s.k,w:s.w,r:s.r}))}:null;
   const pr=R?progress(R.it.sets,{n:it.n,min:it.min,max:it.max,inc:incOf(ex),type:ex.type},histFor(it.exId,R.ctx==='same'?it.dayId:null,ex.type)):null;
   it.gap=0;
-  if(pr&&R&&ex.type!=='t'){const gap=Math.floor((Date.now()-R.s.start)/DAY);if(gap>=14){const f=gap>=56?.85:gap>=28?.9:1,inc=incOf(ex),hs=heldSets(R.it.sets,it.n,it.min,it.max);
+  if(pr&&R&&ex.type!=='t'){const xg=Math.floor((Date.now()-R.s.start)/DAY);
+    /* time off counts for the muscle, not the exercise: trained chest with incline dumbbells this week, so incline barbell doesn't drop */
+    const mt=xg>=14?lastHit()[ex.m]:null,mg=mt?Math.max(0,Math.floor((Date.now()-mt)/DAY)):xg,gap=Math.min(xg,mg),ml=(MLAB[ex.m]||'this muscle').toLowerCase();
+    if(xg>=14&&gap<14)pr.note=(pr.note?pr.note+' ':'')+'First time on this in '+xg+' days, but you trained '+ml+' '+agoD(gap)+', so no easing back.';
+    if(gap>=14){const f=gap>=56?.85:gap>=28?.9:1,inc=incOf(ex),hs=heldSets(R.it.sets,it.n,it.min,it.max);
     if(hs.length){pr.sets=hs.map(s=>{const w=num(s.w),ld=ex.type==='w'||w>0;return{w:ld&&f<1?(flo(w*f,inc)||w):w,r:!ld&&f<1?Math.max(1,Math.floor(hr(s.r)*f)):hr(s.r)}});pr.kind='back';it.gap=gap;
-      pr.note=gap<28?'It\'s been '+gap+' days. Strength sticks around for about 4 weeks, but stamina drops sooner, so today matches last time. No pushing on the first date back.':'It\'s been '+gap+' days, so let\'s be gentle. Strength dips after about 4 weeks off, so today eases back about '+Math.round((1-f)*100)+'%. It comes back quickly once you\'re training again.'}}}
+      const lead=gap<xg?'You last trained '+ml+' '+gap+' days ago.':'It\'s been '+gap+' days.';
+      pr.note=gap<28?lead+' Strength sticks around for about 4 weeks, but stamina drops sooner, so today matches last time. No pushing on the first date back.':lead+' Let\'s be gentle. Strength dips after about 4 weeks off, so today eases back about '+Math.round((1-f)*100)+'%. It comes back quickly once you\'re training again.'}}}
   it.base=pr?pr.sets:null;it.note=pr?pr.note:null;it.kind=pr?pr.kind:'first';it.adj=0;it.adjWhy='';
 }
 function heldSets(sets,n,min,max){const W=work(sets).filter(s=>!s.k&&num(s.r)>0);if(!W.length)return[];n=Math.max(1,n||W.length);const sc=s=>num(s.w)>0?num(s.w)*(1+hr(s.r)/30):hr(s.r);
@@ -1396,7 +1401,9 @@ function roleOf(id){const e=EX(id),n=e.name.toLowerCase();for(const k in ROLE)if
 function rankIds(ids,u){return ids.map((id,i)=>[id,u[id]?u[id].n:0,i]).sort((a,b)=>(b[1]-a[1])||(a[2]-b[2])).map(x=>x[0])}
 function pickRole(rk,used,u,av){return rankIds(roleCands(rk),u).find(id=>!used.has(id)&&!av.has(id)&&EX(id).type!=='t')||null}
 function avoidSet(id,on){const a=new Set(S.settings.avoid||[]);if(on)a.add(id);else a.delete(id);S.settings.avoid=[...a];save('settings')}
-function lastHit(){const L={};for(const s of sesList())for(const it of s.items){if(!hard(it.sets).length)continue;const m=EX(it.exId).m;if(L[m]==null)L[m]=s.end||s.start}return L}
+let LH=null,LHS=null;
+function lastHit(){const Ls=sesList();if(LH&&LHS===Ls)return LH;const L={};for(const s of Ls)for(const it of s.items){if(!hard(it.sets).length)continue;const m=EX(it.exId).m;if(L[m]==null)L[m]=s.start}LHS=Ls;LH=L;return L}
+const agoD=d=>d<=0?'today':d===1?'yesterday':d+' days ago';
 function wzSuggest(){const L=lastHit();if(!Object.keys(L).length)return null;const now=Date.now();let best=null;
   for(const k of ['push','pull','legs']){const h=Math.min(...FOC[k].mus.map(m=>L[m]?(now-L[m])/36e5:999));if(!best||h>best.h)best={k,h}}return best}
 const restTxt=h=>h>=999?'not trained lately':h<24?'trained in the last day':'rested '+Math.floor(h/24)+' day'+(Math.floor(h/24)===1?'':'s');
@@ -1722,7 +1729,7 @@ window.addEventListener('pagehide',persistNow);
 window.addEventListener('online',()=>kick());
 
 /* ---------- help + feedback ---------- */
-const VER='5.5';
+const VER='5.5.1';
 const FBK={bug:['Bug','Something broke or looked wrong'],idea:['Idea','A feature or change you\'d like'],confusing:['Confusing','You weren\'t sure what to do'],love:['Love it','Something that works really well']};
 let FB={k:'bug',t:'',inc:true};
 function helpSheet(){openSheet('<h2>Help</h2><div class="opts"><button data-act="tour"><b>How 2 Hard works</b><span>A one-minute flick-through of every feature.</span></button><button data-act="feedback"><b>Send feedback</b><span>Found a bug, got stuck or have an idea? Send it in a few taps.</span></button></div>')}
