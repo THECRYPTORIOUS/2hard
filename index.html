@@ -639,7 +639,7 @@ sllegpress|Single-leg leg press|quads|glutes|machine||u
 goblet|Goblet squat|quads|glutes|dumbbell
 bss|Bulgarian split squat|quads|glutes|dumbbell||u
 stepup|Dumbbell step-up|quads|glutes|dumbbell||u
-lunge|Walking lunge|quads|glutes|dumbbell
+lunge|Walking lunge|quads|glutes|dumbbell||u
 legext|Leg extension|quads||machine
 sllegext|Single-leg leg extension|quads||machine||u
 rdl|Romanian deadlift|hamstrings|glutes,lback|barbell
@@ -771,9 +771,11 @@ let SEQ=1,SD=null;
 try{const j=JSON.parse(localStorage.getItem(LS)||'null');if(j){DOCN.forEach(k=>{if(j[k])S[k]=j[k]});S.sessions=j.sessions||{};if(j.M)M={t:j.M.t||{},pend:j.M.pend||{},syn:j.M.syn||{}}}}catch(e){}
 function fix(){for(const k of DOCN)S[k]=Object.assign(clone(DEF[k]),S[k]||{});S.library.custom=S.library.custom||[];S.library.ovr=S.library.ovr||{};S.plans.list=S.plans.list||[];S.body.entries=S.body.entries||[];S.settings=Object.assign(clone(DEF.settings),S.settings);migDelts()}
 function deltOf(n){n=String(n||'').toLowerCase();return /rear|reverse|face ?pull|posterior/.test(n)?'rdelt':/lateral|side|upright|\by ?raise|lu raise|egyptian/.test(n)?'sdelt':/front|press|overhead|military|arnold|landmine/.test(n)?'fdelt':'sdelt'}
+const UNIRE=/lunge|split squat|bulgarian|step ?ups?\b|single[- ]?(leg|arm)|one[- ]?(leg|arm)|\bpistol|cossack|curtsy|unilateral/;
 function chestOf(n){n=String(n||'').toLowerCase();return /incline|upper|low ?to ?high/.test(n)?'uchest':/decline|\bdips?\b|lower|high ?to ?low/.test(n)?'lchest':'mchest'}
 function backOf(n){n=String(n||'').toLowerCase();return /deadlift|extension|good morning|superman|lower back|jefferson/.test(n)?'lback':/pull ?down|pull ?up|chin|\blats?\b|prayer|pullover|straight ?arm|muscle ?up|\bpull\b/.test(n)?'lats':'uback'}
 function migDelts(){for(const c of S.library.custom||[]){
+  if(!c.u&&c.type!=='t'&&UNIRE.test(String(c.name||'').toLowerCase()))c.u=true;
   if(c.m==='shoulders')c.m=deltOf(c.name);if(c.m==='chest')c.m=chestOf(c.name);if(c.m==='back')c.m=backOf(c.name);
   const sec=c.sec||[];if(sec.some(x=>x==='shoulders'||x==='chest'||x==='back'))c.sec=[...new Set(sec.map(x=>x==='shoulders'?(grp(c.m)==='back'?'rdelt':'fdelt'):x==='chest'?chestOf(c.name):x==='back'?(c.m==='rdelt'?'uback':['hamstrings','glutes','quads','core'].includes(c.m)?'lback':backOf(c.name)):x))].filter(x=>x!==c.m)}}
 fix();
@@ -1852,7 +1854,7 @@ window.addEventListener('pagehide',persistNow);
 window.addEventListener('online',()=>kick());
 
 /* ---------- help + feedback ---------- */
-const VER='5.7.1';
+const VER='5.7.2';
 const FBK={bug:['Bug','Something broke or looked wrong'],idea:['Idea','A feature or change you\'d like'],confusing:['Confusing','You weren\'t sure what to do'],love:['Love it','Something that works really well']};
 let FB={k:'bug',t:'',inc:true};
 function helpSheet(){openSheet('<h2>Help</h2><div class="opts"><button data-act="tour"><b>How 2 Hard works</b><span>A one-minute flick-through of every feature.</span></button><button data-act="feedback"><b>Send feedback</b><span>Found a bug, got stuck or have an idea? Send it in a few taps.</span></button></div>')}
@@ -1903,7 +1905,7 @@ function okMatch(n,id){const b=BMAP[id];if(!b)return false;const te=eqIn(n);if(t
 function guessEx(title){const n=nrm(title);const own=S.library.custom.find(c=>!c.hidden&&nrm(c.name)===n);if(own)return own.id;for(const[re,id]of XA)if(re.test(n)){if(!id)return null;if(okMatch(n,id))return id}return null}
 function newExFrom(title,timed){const n=nrm(title);let m=timed?'core':'mchest';for(const[re,mm]of XM)if(re.test(n)){m=mm;break}
   const eq=/dumbbell|\bdb\b/.test(n)?'dumbbell':/cable/.test(n)?'cable':/smith/.test(n)?'smith':/\bez\b/.test(n)?'ez':/kettlebell|\bkb\b/.test(n)?'kettlebell':/barbell/.test(n)?'barbell':/bodyweight|body weight/.test(n)?'bodyweight':'machine';
-  const id='cx'+uid();S.library.custom.push({id,name:String(title).trim().slice(0,60),m,sec:[],eq,type:timed?'t':eq==='bodyweight'?'bw':'w',u:/single|one arm|one leg/.test(n),comp:false,custom:true});return id}
+  const id='cx'+uid();S.library.custom.push({id,name:String(title).trim().slice(0,60),m,sec:[],eq,type:timed?'t':eq==='bodyweight'?'bw':'w',u:!timed&&(/single|one arm|one leg/.test(n)||UNIRE.test(n)),comp:false,custom:true});return id}
 function parseCSV(t){t=String(t||'').replace(/^\uFEFF/,'');const first=t.split(/\r?\n/,1)[0]||'';const d=[',',';','\t'].map(c=>[c,first.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
   const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===d){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(x=>x.trim()))rows.push(row);row=[]}else f+=c}
   row.push(f);if(row.some(x=>x.trim()))rows.push(row);return rows}
