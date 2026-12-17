@@ -279,6 +279,7 @@ body.nosel,body.nosel *{-webkit-user-select:none;user-select:none}
 .push .pu div{flex:1;min-width:0}.push .pu b{display:block;font-weight:600;color:var(--ink)}.push .pu span{display:block;font-size:13px;color:var(--mut)}
 .push .pu .mtag{display:inline-flex}
 .wzr .rec{font-style:normal;color:#FFB36B}
+.wtrow{display:flex;gap:8px;align-items:center;margin:8px 0 4px}.wtrow .in{flex:1;min-width:0}.wtrow .btn{flex:none;width:auto;padding:0 16px}
 .wzh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:18px 0 4px}
 .wzh h3{margin:0;font:650 19px var(--disp)}
 .wzl{margin:4px 0 6px}
@@ -794,6 +795,9 @@ function EX(id){const c=S.library.custom.find(x=>x.id===id);const b=c||BMAP[id]|
 const defRest=ex=>ex.comp?(S.settings.restC||180):(S.settings.restI||120);
 const allEx=()=>[...BUILT,...S.library.custom.filter(c=>!c.hidden)].map(e=>EX(e.id)).sort((a,b)=>a.name.localeCompare(b.name));
 const incOf=ex=>ex.inc!=null?ex.inc:(EQ[ex.eq]?EQ[ex.eq][1]:2.5);
+/* heaviest weight the machine (or your gym) has for this exercise; 0 = no limit */
+const capOf=ex=>num(ex.wmax)>0?num(ex.wmax):0;
+const capW=(ex,w)=>{const c=capOf(ex);return c&&w>c?c:w};
 function filterEx(q,m){q=(q||'').toLowerCase().replace(/\bdb\b/g,'dumbbell').replace(/\bbb\b/g,'barbell').replace(/\brdl\b/g,'romanian').replace(/\bohp\b/g,'overhead press').replace(/\bsingle arm\b/g,'single-arm').replace(/\bsingle leg\b/g,'single-leg').trim();const terms=q.split(/\s+/).filter(Boolean);return allEx().filter(e=>{if(m&&e.m!==m&&grp(e.m)!==m)return false;const hay=(e.name+' '+(EQ[e.eq]?EQ[e.eq][0]:'')+' '+MLAB[e.m]+' '+(MLAB[grp(e.m)]||'')+(DELT.has(e.m)?' shoulder shoulders delt delts':'')+(e.uni?' single-arm single-leg unilateral':'')).toLowerCase();return terms.every(t=>hay.includes(t))})}
 function plates(w){const bar=S.settings.bar||20;let per=r2((num(w)-bar)/2);if(per<0)return 'Lighter than the bar.';if(per===0)return 'Just the bar.';const out=[];for(const p of PL){while(per>=p-1e-9){out.push(p);per=r2(per-p)}}return 'Each side: '+out.join(' + ')+(per>0?' (and '+fmtW(per)+' kg your plates can\'t make)':'')}
 
@@ -818,9 +822,13 @@ function progress(ref,p,hist){
   const loaded=type==='w'||(type==='bw'&&b[0].w>0);
   const top=b.every(s=>s.r>=p.max&&!s.cq&&!s.hold),easyTop=avg>=3.5&&b.every(s=>s.r>=p.max-2&&!s.cq&&!s.hold);
   if((top||easyTop)&&loaded&&inc>0){
+    const cap=p.cap||0;
+    if(cap&&b.every(s=>s.w>=cap-1e-6)){const sets=b.map(s=>({w:s.w,r:s.r+(avg>=3.5?2:1)}));
+      return{sets,kind:'reps',maxed:1,note:fmtW(cap)+' kg is as heavy as it goes, so beat your reps instead: '+sets.map(s=>rs(s.r)).join(', ')+'. When that gets easy, slow the lowering to 3 seconds.'}}
     const jump=(avg>=3.5?2:1)*inc;
-    const sets=b.map(s=>{const w=rnd(s.w+jump,inc);let r;if(type==='w'&&s.w>0){const est=s.w*(1+(s.r+s.x)/30);r=Math.floor(30*(est/w-1)-1.5)}else r=s.r-2;return{w,r:clamp(r,p.min,Math.max(p.min,p.max-1))}});
-    return{sets,kind:'up',note:(top?'You hit '+p.max+' reps on every set.':'That felt easy near the top of the range.')+' Weight goes up to '+fmtW(sets[0].w)+' kg.'};
+    const sets=b.map(s=>{let w=rnd(s.w+jump,inc);if(cap&&w>cap)w=Math.max(s.w,cap);if(w<=s.w)return{w:s.w,r:s.r+1};let r;if(type==='w'&&s.w>0){const est=s.w*(1+(s.r+s.x)/30);r=Math.floor(30*(est/w-1)-1.5)}else r=s.r-2;return{w,r:clamp(r,p.min,Math.max(p.min,p.max-1))}});
+    const atCap=cap&&sets[0].w>=cap-1e-6;
+    return{sets,kind:'up',note:(top?'You hit '+p.max+' reps on every set.':'That felt easy near the top of the range.')+' Weight goes up to '+fmtW(sets[0].w)+' kg'+(atCap?', the heaviest it goes. From there it\'s more reps.':'.')};
   }
   if(top&&!loaded){
     const sets=b.map(s=>({w:s.w,r:s.r+1}));
@@ -883,7 +891,7 @@ function mkItem(exId,sl,dayId){
 function planItem(it){
   const ex=EX(it.exId);const R=findRef(it.exId,it.dayId);
   it.ref=R?{t:R.s.start,day:R.s.dayName||'Workout',ctx:R.ctx,fat:R.it.fat||0,rec:recLoad(ex,R.s.start,R.s.id),sets:work(R.it.sets).map(s=>({w:s.w,r:s.r,e:s.e||null,rl:s.rl,rr:s.rr,rp:s.rp||0,tr:s.tr,q:s.q||null})),xs:R.it.sets.filter(s=>s.k==='d'||s.k==='m').map(s=>({k:s.k,w:s.w,r:s.r}))}:null;
-  const pr=R?progress(R.it.sets,{n:it.n,min:it.min,max:it.max,inc:incOf(ex),type:ex.type},histFor(it.exId,R.ctx==='same'?it.dayId:null,ex.type)):null;
+  const pr=R?progress(R.it.sets,{n:it.n,min:it.min,max:it.max,inc:incOf(ex),type:ex.type,cap:capOf(ex)},histFor(it.exId,R.ctx==='same'?it.dayId:null,ex.type)):null;
   it.gap=0;
   if(pr&&R&&ex.type!=='t'){const xg=Math.floor((Date.now()-R.s.start)/DAY);
     /* time off counts for the muscle, not the exercise: trained chest with incline dumbbells this week, so incline barbell doesn't drop */
@@ -893,6 +901,7 @@ function planItem(it){
     if(hs.length){pr.sets=hs.map(s=>{const w=num(s.w),ld=ex.type==='w'||w>0;return{w:ld&&f<1?(flo(w*f,inc)||w):w,r:!ld&&f<1?Math.max(1,Math.floor(hr(s.r)*f)):hr(s.r)}});pr.kind='back';it.gap=gap;
       const lead=gap<xg?'You last trained '+ml+' '+gap+' days ago.':'It\'s been '+gap+' days.';
       pr.note=gap<28?lead+' Strength sticks around for about 4 weeks, but stamina drops sooner, so today matches last time. No pushing on the first date back.':lead+' Let\'s be gentle. Strength dips after about 4 weeks off, so today eases back about '+Math.round((1-f)*100)+'%. It comes back quickly once you\'re training again.'}}}
+  if(pr&&capOf(ex))pr.sets.forEach(x=>{if(x.w>capOf(ex))x.w=capOf(ex)});
   it.base=pr?pr.sets:null;it.note=pr?pr.note:null;it.kind=pr?pr.kind:'first';it.adj=0;it.adjWhy='';
 }
 function heldSets(sets,n,min,max){const W=work(sets).filter(s=>!s.k&&num(s.r)>0);if(!W.length)return[];n=Math.max(1,n||W.length);const sc=s=>num(s.w)>0?num(s.w)*(1+hr(s.r)/30):hr(s.r);
@@ -1209,7 +1218,7 @@ function feelerSheet(i,j){const ses=S.active.w;if(!ses)return;const it=ses.items
   FEEL.map(([x,l,d])=>'<button class="effb'+(s.x===x?' on':'')+'" style="--c:var(--violet)" data-act="feel" data-i="'+i+'" data-j="'+j+'" data-x="'+x+'"><b>'+l+'</b><span>'+d+'</span></button>').join('')+'</div>'+
   '<button class="btn ghost wide" data-act="close">Skip</button>')}
 function feelSuggest(it,s){const ex=EX(it.exId),inc=incOf(ex)||2.5;const w=num(s.w),r=num(s.r),x=num(s.x);if(!(w>0&&r>0))return 0;
-  const e1rm=w*(1+(r+x)/30),tr=S.settings.fail?Math.max(it.min,it.max-1):it.max+2;return Math.max(inc,flo(e1rm/(1+tr/30),inc))}
+  const e1rm=w*(1+(r+x)/30),tr=S.settings.fail?Math.max(it.min,it.max-1):it.max+2;return capW(ex,Math.max(inc,flo(e1rm/(1+tr/30),inc)))}
 function effortSheet(i,j){
   const ses=S.active.w;if(!ses)return;const it=ses.items[i];if(!it)return;const s=it.sets[j],ex=EX(it.exId);
   const short=!s.k&&s.tr!=null&&num(s.r)>0&&num(s.r)<num(s.tr);const gap=short?Math.min(6,Math.ceil(num(s.tr)-num(s.r))):0;
@@ -1274,6 +1283,7 @@ function cfgSlot(k){const p=getPlan(R.plan),d=getDay(R.plan,R.day),sl=d.slots[k]
 function menuSheet(i){MI=i;const ses=S.active.w,it=ses.items[i],ex=EX(it.exId),L=ses.items.length;
   openSheet('<h2>'+esc(ex.name)+'</h2><div class="menu"><button data-act="guide" data-id="'+esc(it.exId)+'">'+ic('info')+'How to do it</button><button data-act="m_cfg">'+ic('sliders')+'Sets, reps, rest, warm-ups and finishers</button>'+
   '<button data-act="m_note">'+ic('note')+(ex.note?'Edit exercise note':'Add a note (seat height, grip…)')+'</button>'+
+  (ex.type==='t'?'':'<button data-act="m_wt">'+ic('sliders')+'Weight jump and max ('+fmtW(incOf(ex))+' kg'+(capOf(ex)?', max '+fmtW(capOf(ex)):'')+')</button>')+
   (i<L-1?'<button data-act="m_ss">'+ic('link')+(it.ss?'Unlink superset':'Superset with '+esc(EX(ses.items[i+1].exId).name))+'</button>':'')+
   (L>1?'<button data-act="reo">'+ic('grip')+'Reorder exercises</button>':'')+(i?'<button data-act="m_up">'+ic('up')+'Move up</button>':'')+(i<L-1?'<button data-act="m_down">'+ic('down')+'Move down</button>':'')+
   '<button data-act="m_swap">'+ic('swap')+'Swap for another exercise</button><button data-act="m_hist">'+ic('hist')+'Past sessions</button><button class="danger" data-act="m_rm">'+ic('trash')+'Remove from this workout</button></div>'+
@@ -1297,7 +1307,7 @@ function exSheet(id){const e=EX(id);let n=0;for(const s of sesList())if(s.items.
   '<button class="tg'+((S.settings.avoid||[]).includes(id)?'':' on')+'" data-act="exAv" data-id="'+esc(id)+'" role="switch" aria-checked="'+!(S.settings.avoid||[]).includes(id)+'"><span><b>Suggest in new workouts</b><small>Turn off if you can\'t or won\'t do it. I\'ll leave it out when I pick your exercises.</small></span><i></i></button>'+
   '<button class="tg'+(e.comp?' on':'')+'" data-act="exComp" data-id="'+esc(id)+'" role="switch" aria-checked="'+e.comp+'"><span><b>Compound lift</b><small>New plan slots get '+mmss(S.settings.restC||180)+' rest instead of '+mmss(S.settings.restI||120)+'.</small></span><i></i></button>'+
   '<button class="tg'+(e.uni?' on':'')+'" data-act="exUni" data-id="'+esc(id)+'" role="switch" aria-checked="'+e.uni+'"><span><b>Single arm or single leg</b><small>Log left and right separately, with a short rest between sides.</small></span><i></i></button>'+
-  (e.type==='t'?'':'<div class="lab">Weight jump</div><div class="chips">'+[1,1.25,2,2.5,4,5].map(v=>'<button class="chip'+(incOf(e)===v?' on':'')+'" data-act="exInc" data-id="'+esc(id)+'" data-v="'+v+'">'+v+' kg</button>').join('')+'</div><p class="mut sm">How much the coach adds when you\'ve earned an increase.</p>')+
+  (e.type==='t'?'':'<div class="lab">Weights</div><p class="mut sm" style="margin-top:0">Jumps of '+fmtW(incOf(e))+' kg'+(capOf(e)?', heaviest '+fmtW(capOf(e))+' kg':', no top limit')+'.</p><button class="btn ghost wide" data-act="wtOpen" data-id="'+esc(id)+'">'+ic('sliders')+'Change weight jump or max</button>')+
   '<button class="btn ghost wide" data-act="noteOpen" data-id="'+esc(id)+'">'+ic('note')+(e.note?'Edit note':'Add a note')+'</button>'+
   (n?'<button class="btn ghost wide" data-act="goProg" data-id="'+esc(id)+'">'+ic('prog')+'See progress ('+n+' session'+(n>1?'s':'')+')</button>':'<p class="mut sm">Not logged yet.</p>')+
   (e.custom?'<button class="btn ghost wide" data-act="exEdit" data-id="'+esc(id)+'">Edit</button><button class="btn danger wide" data-act="exDel" data-id="'+esc(id)+'">Delete exercise</button>':''))}
@@ -1350,7 +1360,7 @@ function mateSets(it,ses){if(!ses||!ses.mate)return null;if(it.mate)return it.ma
   it.mate=[...Array(n)].map((_,j)=>{const l=L&&L[Math.min(j,L.length-1)];
     if(!l)return{w:'',r:'',done:false};
     if(t==='t')return{w:0,r:num(l.r),done:false};
-    if(allTop&&inc>0)return{w:rnd(num(l.w)+inc,inc),r:it.min,done:false};
+    if(allTop&&inc>0){const w=capW(ex,rnd(num(l.w)+inc,inc));if(w>num(l.w))return{w,r:it.min,done:false};return{w:num(l.w),r:Math.floor(num(l.r))+1,done:false}}
     return{w:num(l.w),r:Math.min(it.max,Math.max(it.min,Math.floor(num(l.r))+1)),done:false}});
   return it.mate}
 function mateHTML(it,i,ses){const ms=mateSets(it,ses);if(!ms)return '';const ex=EX(it.exId),t=ex.type,nm=esc(ses.mate);
@@ -1385,6 +1395,20 @@ function paintRest(){const bar=$('#rest');if(!T||!S.active.w){if(!bar.hidden){ba
   $('#rt').textContent=left>0?mmss(Math.ceil(left)):'Go';bar.classList.toggle('go',left<=0);bar.classList.toggle('side',T.kind==='side'&&left>0);$('#restin').style.setProperty('--p',String(p));
   const nl=restLabel(left);if($('#rn').textContent!==nl)$('#rn').textContent=nl;
   const bt=$('#bigt');if(bt){bt.textContent=left>0?mmss(Math.ceil(left)):'Go';const rg=bt.parentNode;rg.classList.toggle('go',left<=0);const pr=$('#rprg');if(pr){pr.setAttribute('stroke-dashoffset',(RC*p).toFixed(1));if(left<=0)pr.setAttribute('stroke','#3FE0A0')}}}
+/* ---------- weight steps and the heaviest weight, per exercise ---------- */
+let WTF='';
+function wtHTML(id){const e=EX(id),inc=incOf(e),cap=capOf(e),def=EQ[e.eq]?EQ[e.eq][1]:2.5,ch=[0.5,1,1.25,2,2.5,4,4.5,5,7.5,10];
+  return '<h2>Weights on '+esc(e.name)+'</h2>'+
+  '<div class="lab">Weight jump</div><p class="mut sm" style="margin-top:0">The smallest step on this machine, or with the plates you have. The coach only suggests weights you can actually set.</p>'+
+  '<div class="chips">'+ch.map(v=>'<button class="chip'+(inc===v?' on':'')+'" data-act="wtInc" data-id="'+esc(id)+'" data-v="'+v+'">'+v+' kg</button>').join('')+'</div>'+
+  '<div class="wtrow"><input id="wtic" class="in" type="number" inputmode="decimal" step="0.25" min="0.25" placeholder="Other, e.g. 6.8" value="'+(ch.includes(inc)?'':fmtW(inc))+'"><button class="btn soft" data-act="wtIncSet" data-id="'+esc(id)+'">Set</button></div>'+
+  '<div class="lab">Heaviest it goes</div><p class="mut sm" style="margin-top:0">At this weight the coach stops adding weight and gives you more reps instead.</p>'+
+  '<div class="wtrow"><input id="wtmx" class="in" type="number" inputmode="decimal" step="0.5" min="0" placeholder="No limit" value="'+(cap?fmtW(cap):'')+'"><button class="btn soft" data-act="wtMaxSet" data-id="'+esc(id)+'">Set</button>'+(cap?'<button class="btn ghost" data-act="wtMaxOff" data-id="'+esc(id)+'">No limit</button>':'')+'</div>'+
+  '<p class="mut sm wtnow">Now: jumps of '+fmtW(inc)+' kg'+(cap?', up to '+fmtW(cap)+' kg':', no top limit')+'.'+(inc!==def?' The usual step is '+fmtW(def)+' kg.':'')+'</p>'+
+  '<button class="btn pri big wide" data-act="wtDone" data-id="'+esc(id)+'">Done</button>'}
+function wtSheet(id,from){WTF=from||'';openSheet(wtHTML(id))}
+function wtSet(id,o){S.library.ovr[id]=Object.assign({},S.library.ovr[id],o);save('library');$('#sc').innerHTML=wtHTML(id)}
+function replanEx(id){const w=S.active.w;if(!w)return;let ch=false;w.items.forEach(it=>{if(it.exId===id&&!it.sets.some(x=>x.done||x.half)){planItem(it);it.sets=buildSets(it);ch=true}});if(ch)save('active')}
 /* ---------- drag to reorder (touch and mouse): rows [data-dk] directly inside a [data-dl] list, dragged by .dh ---------- */
 let DG=null;const DLH={};
 function scrollParent(el){for(let p=el.parentElement;p&&p!==document.body;p=p.parentElement){const o=getComputedStyle(p).overflowY;if((o==='auto'||o==='scroll')&&p.scrollHeight>p.clientHeight)return p}return document.scrollingElement||document.documentElement}
@@ -1616,7 +1640,7 @@ function autoFill(it,j,e){const s=it.sets[j],ex=EX(it.exId),t=ex.type;if(!s||s.k
   const empty=x=>!(num(x.w)>0||num(x.r)>0||num(x.rl)>0||num(x.rr)>0);
   const nx=it.sets.slice(j+1).filter(x=>!x.k&&!x.done&&!x.touched&&(x.auto||empty(x)||off));if(!nx.length)return'';
   const r=num(s.r);if(!(r>0))return'';const f=e||(S.settings.fail?'fail':'good');let w=t==='t'?0:num(s.w),n=r,msg='';
-  if(f==='easy'&&t!=='t'&&inc>0&&(t==='w'||w>0)){w=rnd(w+inc,inc);msg='Felt easy, so the next set goes up to '+fmtW(w)+' kg.'}
+  if(f==='easy'&&t!=='t'&&inc>0&&(t==='w'||w>0)){const w2=capW(ex,rnd(w+inc,inc));if(w2>w){w=w2;msg='Felt easy, so the next set goes up to '+fmtW(w)+' kg.'}else{n=r+1;msg='Felt easy, but '+fmtW(w)+' kg is as heavy as it goes. Next set: '+rs(n)+' reps.'}}
   else if(f==='fail'&&t==='w'&&r<it.min&&inc>0&&flo(w*.9,inc)>0){w=flo(w*.9,inc);n=it.min;msg='Under '+it.min+' at failure, so the next set drops to '+fmtW(w)+' kg.'}
   else if(f==='fail')n=Math.max(1,r-Math.max(1,Math.round(r*.15)));
   else if(f==='hard')n=Math.max(1,r-1);
@@ -1630,7 +1654,8 @@ function setEffort(i,j,e){const ses=S.active.w;if(!ses)return;const it=ses.items
   const ex=EX(it.exId),inc=incOf(ex);let msg='';
   if(!s.k&&it.sets.slice(j+1).some(x=>!x.k&&!x.done&&!x.touched&&x.auto)){msg=autoFill(it,j,e);save('active');closeSheet();render();if(msg)toast(msg);return}
   if(!s.k&&ex.type!=='t'&&!num(s.rp)){const nxt=it.sets.slice(j+1).filter(x=>!x.done&&!x.touched&&!x.k);const tr=s.tr!=null?s.tr:s.r;
-    if(nxt.length&&e==='easy'&&num(s.r)>=tr&&inc>0&&(ex.type==='w'||num(s.w)>0)){const w=rnd(num(s.w)+inc,inc);nxt.forEach(x=>{x.w=w;x.tw=w;if(x.tr0!=null){x.r=x.tr0;x.rl=x.tr0;x.rr=x.tr0;x.tr=x.tr0}x.touched=true});msg='Felt easy, so the next set goes up to '+fmtW(w)+' kg.'}
+    if(nxt.length&&e==='easy'&&num(s.r)>=tr&&inc>0&&(ex.type==='w'||num(s.w)>0)){const w=capW(ex,rnd(num(s.w)+inc,inc));if(w>num(s.w)){nxt.forEach(x=>{x.w=w;x.tw=w;if(x.tr0!=null){x.r=x.tr0;x.rl=x.tr0;x.rr=x.tr0;x.tr=x.tr0}x.touched=true});msg='Felt easy, so the next set goes up to '+fmtW(w)+' kg.'}
+      else{const rr=Math.floor(num(s.r))+1;nxt.forEach(x=>{x.w=num(s.w);x.tw=x.w;x.r=rr;x.rl=rr;x.rr=rr;x.tr=rr;x.touched=true});msg='Felt easy, but '+fmtW(num(s.w))+' kg is as heavy as it goes. Next set: '+rr+' reps.'}}
     else if(nxt.length&&e==='fail'&&num(s.r)<it.min&&ex.type==='w'){const w=flo(num(s.w)*.9,inc);if(w>0){nxt.forEach(x=>{x.w=w;x.tw=w;x.r=it.min;x.rl=it.min;x.rr=it.min;x.tr=it.min;x.touched=true});msg='Under '+it.min+' at failure, so the next set drops to '+fmtW(w)+' kg.'}}
     else if(nxt.length&&(e==='fail'||e==='hard')&&num(s.r)<=num(tr)-1){const exp=Math.max(1,Math.floor(num(s.r))-(e==='fail'?1:0));let dn=0;nxt.forEach(x=>{const cur=num(x.tr!=null?x.tr:x.r);if(exp<cur){x.r=exp;x.rl=exp;x.rr=exp;x.tr=exp;dn=exp}});if(dn)msg='Came up a bit short? Happens to everyone. Next set aims for '+dn+' reps, and next time builds on what you actually did.'}}
   save('active');closeSheet();render();if(msg)toast(msg)}
@@ -1799,6 +1824,13 @@ const A={
   lm:d=>{LM=d.m;render()},
   libNew:()=>exForm(LQ.trim(),null),
   libEx:d=>exSheet(d.id),
+  wtOpen:d=>wtSheet(d.id,'ex'),
+  m_wt:()=>{const it=S.active.w.items[MI];if(it)wtSheet(it.exId,'w')},
+  wtInc:d=>wtSet(d.id,{inc:+d.v}),
+  wtIncSet:d=>{const v=parseFloat(($('#wtic')||{}).value);if(!(v>=0.25&&v<=50)){toast('Enter a jump between 0.25 and 50 kg.');return}wtSet(d.id,{inc:Math.round(v*100)/100})},
+  wtMaxSet:d=>{const v=parseFloat(($('#wtmx')||{}).value);if(!(v>0&&v<=1000)){toast('Enter the heaviest weight in kg, or tap No limit.');return}wtSet(d.id,{wmax:Math.round(v*100)/100});toast('Got it. At '+fmtW(v)+' kg I\'ll give you more reps instead.')},
+  wtMaxOff:d=>wtSet(d.id,{wmax:0}),
+  wtDone:d=>{replanEx(d.id);if(WTF==='ex'){exSheet(d.id);render()}else{closeSheet();render()}},
   exInc:d=>{S.library.ovr[d.id]=Object.assign({},S.library.ovr[d.id],{inc:+d.v});save('library');exSheet(d.id);render()},
   exUni:d=>{const e=EX(d.id);S.library.ovr[d.id]=Object.assign({},S.library.ovr[d.id],{uni:!e.uni});save('library');exSheet(d.id);render()},
   noteOpen:d=>noteSheet(d.id),
@@ -1854,7 +1886,7 @@ window.addEventListener('pagehide',persistNow);
 window.addEventListener('online',()=>kick());
 
 /* ---------- help + feedback ---------- */
-const VER='5.7.2';
+const VER='5.8';
 const FBK={bug:['Bug','Something broke or looked wrong'],idea:['Idea','A feature or change you\'d like'],confusing:['Confusing','You weren\'t sure what to do'],love:['Love it','Something that works really well']};
 let FB={k:'bug',t:'',inc:true};
 function helpSheet(){openSheet('<h2>Help</h2><div class="opts"><button data-act="tour"><b>How 2 Hard works</b><span>A one-minute flick-through of every feature.</span></button><button data-act="feedback"><b>Send feedback</b><span>Found a bug, got stuck or have an idea? Send it in a few taps.</span></button></div>')}
