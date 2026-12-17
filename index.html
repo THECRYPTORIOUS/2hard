@@ -1021,8 +1021,8 @@ function vToday(){
   const nu=upNext();
   if(nu){
     const items=nu.day.slots.map(sl=>mkItem(sl.exId,sl,nu.day.id));const first=items.find(it=>IMG.has(it.exId));
-    h+='<section class="hero m">'+todayPan(L)+'<div class="hin"><div class="hk">'+(nu.why?'Today\'s pick':'Next up')+(nu.plan.name!==nu.day.name?' · '+esc(nu.plan.name):'')+'</div><h1>'+esc(nu.day.name)+'</h1><div class="est">'+nu.day.slots.length+' exercises · about '+estMin(nu.day)+' min</div>'+(nu.why?'<p class="why">'+esc(nu.why)+'</p>':'')+
-    '<button class="btn pri big wide" data-act="start" data-p="'+esc(nu.plan.id)+'" data-d="'+esc(nu.day.id)+'">Start '+esc(nu.day.name)+'</button><ol class="prev">'+items.map(it=>{const ex=EX(it.exId);return '<li>'+thumb(it.exId,'s')+'<span>'+esc(ex.name)+'</span>'+(it.ref?'<b>'+esc(tgtTxt(it,ex))+'</b>':'<em>'+it.n+' sets · new</em>')+'</li>'}).join('')+'</ol></div></section>';
+    h+='<section class="hero m">'+todayPan(L)+'<div class="hin"><div class="hk">'+(nu.why?'Today\'s pick':'Next up')+(nu.plan&&nu.plan.name!==nu.day.name?' · '+esc(nu.plan.name):'')+'</div><h1>'+esc(nu.day.name)+'</h1><div class="est">'+nu.day.slots.length+' exercises · about '+estMin(nu.day)+' min</div>'+(nu.why?'<p class="why">'+esc(nu.why)+'</p>':'')+
+    (nu.focus?'<button class="btn pri big wide" data-act="wz" data-f="'+esc(nu.focus)+'">Start '+esc(nu.day.name)+'</button>':'<button class="btn pri big wide" data-act="start" data-p="'+esc(nu.plan.id)+'" data-d="'+esc(nu.day.id)+'">Start '+esc(nu.day.name)+'</button>')+'<ol class="prev">'+items.map(it=>{const ex=EX(it.exId);return '<li>'+thumb(it.exId,'s')+'<span>'+esc(ex.name)+'</span>'+(it.ref?'<b>'+esc(tgtTxt(it,ex))+'</b>':'<em>'+it.n+' sets · new</em>')+'</li>'}).join('')+'</ol></div></section>';
     const others=[];S.plans.list.forEach(p=>p.days.forEach(d=>{if(d!==nu.day)others.push('<button class="chip" data-act="start" data-p="'+esc(p.id)+'" data-d="'+esc(d.id)+'">'+esc(d.name)+'</button>')}));
     h+='<div class="lab">Or start</div><div class="chips"><button class="chip" data-act="wz">'+ic('sliders')+'Choose what to train</button>'+others.join('')+'<button class="chip" data-act="startEmpty">'+ic('plus')+'Empty workout</button></div>';
   }else{
@@ -1452,26 +1452,44 @@ const FOCK=['full','upper','lower','push','pull','legs','chback','shoarms','arms
 let WZ=null,SW=null;
 /* ---------- today's pick: looks at what you trained, when, and how much in the last 7 days ---------- */
 const normP=p=>{const t=Object.values(p).reduce((a,b)=>a+b,0)||1;for(const k in p)p[k]/=t;return p};
-function dayProf(d){const p={};d.slots.forEach(sl=>{const g=cbm(EX(sl.exId).m);if(!WKM.includes(g))return;p[g]=(p[g]||0)+(g==='core'||g==='calves'?.5:1)});return normP(p)}
-function focProf(k){const p={};FOC[k].s.forEach(([rk,pr])=>{if(pr>3)return;const g=cbm(ROLE[rk].m);p[g]=(p[g]||0)+(g==='core'||g==='calves'?.5:1)});return normP(p)}
+const BIGG=['chest','back','quads','hamstrings','glutes'];
+const GWT=g=>BIGG.includes(g)?1.5:(g==='core'||g==='calves')?.5:.75;
+function dayProf(d){const p={};d.slots.forEach(sl=>{const g=cbm(EX(sl.exId).m);if(!WKM.includes(g))return;p[g]=(p[g]||0)+GWT(g)});return normP(p)}
+function focProf(k){const p={};FOC[k].s.forEach(([rk,pr])=>{if(pr>3)return;const g=cbm(ROLE[rk].m);p[g]=(p[g]||0)+GWT(g)});return normP(p)}
 function restMap(){const L=lastHit(),now=Date.now(),o={};WKM.forEach(g=>{o[g]=L[g]!=null?(now-L[g])/36e5:null});return o}
+/* recovery including helper work: a helper hit counts as a main hit a day earlier */
+function effMap(){const L=lastHit(),H=LHH,now=Date.now(),o={};WKM.forEach(g=>{const a=L[g]!=null?(now-L[g])/36e5:null,b=H[g]!=null?(now-H[g])/36e5+24:null;o[g]=a==null?b:b==null?a:Math.min(a,b)});return o}
 function roll7(ses){const t0=Date.now()-7*DAY,per={};WKM.forEach(m=>per[m]=0);
   const add=(it,sets)=>{const e=EX(it.exId),n=sets.reduce((a,x)=>a+credit(x),0);if(!n)return;const p=cbm(e.m);if(per[p]!=null)per[p]+=n;[...new Set(e.sec.map(cbm))].filter(x=>x!==p).forEach(m=>{if(per[m]!=null)per[m]+=n/2})};
   for(const s of sesList()){if(s.start<t0)break;s.items.forEach(it=>add(it,hard(it.sets)))}if(ses)ses.items.forEach(it=>add(it,it.sets.filter(x=>x.done)));return per}
-function profScore(prof,R,W){let sc=0;for(const g in prof){const h=R[g]==null?240:Math.min(R[g],240),rec=Math.max(0,Math.min(1,(h-24)/48)),neg=Math.max(0,1-(W[g]||0)/4);sc+=prof[g]*(.55*rec+.3*h/240+.15*neg)}return sc}
+/* recovery first: how long since this option's big muscles were last worked decides; then how long ago, weekly sets, small muscles */
+function optScore(o,E,W){const gs=Object.keys(o.prof),big=gs.filter(g=>BIGG.includes(g)),key=big.length?big:gs;let hB=240;key.forEach(g=>{const v=E[g]==null?240:E[g];if(v<hB)hB=v});hB=Math.min(hB,240);o.hB=hB;o.key=key;
+  let neg=0,rec=0;gs.forEach(g=>{const w=o.prof[g],h=E[g]==null?240:Math.min(E[g],240);rec+=w*Math.max(0,Math.min(1,(h-24)/48));neg+=w*Math.max(0,1-(W[g]||0)/4)});
+  return 2*Math.min(hB,72)/72+.5*hB/240+.3*neg+.2*rec}
 const dTxt=h=>{const d=Math.floor(h/24);return d<1?'today':d===1?'yesterday':d+' days ago'};
-function whyTxt(o,R,gap){const top=Object.keys(o.prof).filter(g=>g!=='core'&&g!=='calves').sort((a,b)=>o.prof[b]-o.prof[a]).slice(0,3);
+const andJ=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const capT=t=>t.charAt(0).toUpperCase()+t.slice(1);
+function whyTxt(o,opts,R,gap){const now=Date.now(),A={};WKM.forEach(g=>{const a=R[g],b=LHH[g]!=null?(now-LHH[g])/36e5:null;A[g]=a==null?b:b==null?a:Math.min(a,b)});
+  const nm=key=>andJ(key.filter(g=>g!=='core'&&g!=='calves').slice(0,3).map(g=>MLAB[g].toLowerCase()));
   let t=gap>=2?Math.floor(gap)+' days since your last workout'+(o.f==='full'&&gap>=4?', so full body hits everything. ':'. '):'';
-  const tr=top.map(g=>MLAB[g].toLowerCase()+' '+(R[g]==null?'not lately':dTxt(R[g])));if(tr.length)t+='Last trained: '+tr.join(', ')+'.';
-  const rec=WKM.filter(g=>R[g]!=null&&R[g]<36&&!o.prof[g]).sort((a,b)=>R[a]-R[b]).slice(0,2);if(rec.length)t+=' Resting: '+rec.map(g=>MLAB[g].toLowerCase()).join(' and ')+' ('+dTxt(R[rec[0]])+').';
+  const ag=o.key.map(g=>A[g]).filter(v=>v!=null),a=ag.length?Math.min(...ag):null;t+=capT(nm(o.key))+(a==null?' not trained lately.':' last trained '+dTxt(a)+'.');
+  const rc=BIGG.filter(g=>!o.key.includes(g)&&A[g]!=null&&A[g]<72&&A[g]<o.hB).sort((x,y)=>A[x]-A[y]).slice(0,3);
+  if(rc.length)t+=' Still recovering: '+rc.map(g=>MLAB[g].toLowerCase()+' ('+dTxt(A[g])+')').join(', ')+'.';
   return t.trim()}
-function rankOpts(opts){const L=sesList();if(!L.length||!opts.length)return null;const R=restMap(),W=roll7(),gap=(Date.now()-L[0].start)/DAY;
-  opts.forEach(o=>{o.sc=profScore(o.prof,R,W)+(o.bonus||0)+(o.f==='full'&&gap>=4?.1:0)});opts.sort((a,b)=>b.sc-a.sc);const b=opts[0];b.why=whyTxt(b,R,gap);return b}
-function smartFocus(){return rankOpts(['push','pull','legs','upper','lower','full'].map(k=>({f:k,name:FOC[k].n,prof:focProf(k)})))}
-function smartPick(){const nu=nextUp();if(!nu)return null;const p=nu.plan,L=sesList(),now=Date.now();
-  const o=rankOpts(p.days.filter(d=>d.slots.length).map(d=>{const ld=L.find(s=>s.planId===p.id&&s.dayId===d.id),dd=ld?(now-ld.start)/DAY:30;return{f:'d:'+p.id+':'+d.id,name:d.name,plan:p,day:d,prof:dayProf(d),bonus:(d===nu.day?.04:0)+.03*Math.min(dd,14)/14}}));
-  return o}
-function upNext(){const nu=nextUp();if(!nu||S.settings.smart===false)return nu;const sp=smartPick();return sp?{plan:sp.plan,day:sp.day,why:sp.why}:nu}
+function rankOpts(opts){const L=sesList();if(!L.length||!opts.length)return null;const R=restMap(),E=effMap(),W=roll7(),gap=(Date.now()-L[0].start)/DAY;
+  opts.forEach(o=>{o.sc=optScore(o,E,W)+(o.bonus||0)+(o.f==='full'&&gap>=4?.1:0)});opts.sort((a,b)=>b.sc-a.sc);const b=opts[0];b.why=whyTxt(b,opts,R,gap);return b}
+const FOCO=()=>['push','pull','legs','upper','lower','full'].map(k=>({f:k,name:FOC[k].n,prof:focProf(k)}));
+function smartFocus(){return rankOpts(FOCO())}
+/* your main plan: never "My workouts" (saved one-offs), even if you last started from there */
+function mainPlan(){const nu=nextUp();if(!nu)return null;if(!nu.plan.mine)return nu;const s=sesList().find(x=>{const p=x.planId&&getPlan(x.planId);return p&&!p.mine&&p.days.length&&getDay(x.planId,x.dayId)});
+  if(s){const p=getPlan(s.planId),i=p.days.findIndex(d=>d.id===s.dayId);return{plan:p,day:p.days[(i+1)%p.days.length]}}
+  const p=S.plans.list.filter(x=>!x.mine&&x.days&&x.days.length).sort((a,b)=>(b.created||0)-(a.created||0))[0];return p?{plan:p,day:p.days[0]}:null}
+function smartPick(){const L=sesList();if(!L.length)return null;const mp=mainPlan(),now=Date.now(),opts=[];
+  if(mp)mp.plan.days.filter(d=>d.slots.length).forEach(d=>{const ld=L.find(s=>s.planId===mp.plan.id&&s.dayId===d.id),dd=ld?(now-ld.start)/DAY:30;opts.push({f:'d:'+mp.plan.id+':'+d.id,name:d.name,plan:mp.plan,day:d,prof:dayProf(d),bonus:(d===mp.day?.04:0)+.03*Math.min(dd,14)/14})});
+  FOCO().forEach(o=>{o.bonus=mp?-.15:0;opts.push(o)});
+  return rankOpts(opts)}
+function focusDay(f){const keep=WZ;WZ={m:(S.settings.wz&&S.settings.wz.m)||60,f,rep:{},rm:new Set(),add:[],ord:null,list:[],items:[],cut:0};let d=null;try{wzBuild();d={id:null,name:FOC[f].n,slots:WZ.list.map(wzSl)}}finally{WZ=keep}return d}
+function upNext(){const nu=nextUp();if(S.settings.smart===false)return nu;const sp=smartPick();if(!sp)return nu;if(sp.day)return{plan:sp.plan,day:sp.day,why:sp.why};const d=focusDay(sp.f);return d&&d.slots.length?{plan:null,focus:sp.f,day:d,why:sp.why}:nu}
 /* when you finish: muscles short for the last 7 days get one more exercise suggested */
 const PUSHROLE={chest:'fly',back:'vpull',sdelt:'side',rdelt:'rear',biceps:'bi',triceps:'tri',quads:'quad',hamstrings:'ham',glutes:'glute',calves:'calf',core:'core'};
 function pushList(ses){if(S.settings.push===false||!ses)return [];const out=[];
@@ -1499,10 +1517,11 @@ const isBW=e=>e.eq==='bodyweight'||e.type==='bw'||BWRE.test(e.name.toLowerCase()
 function rankIds(ids,u,rk){const big=rk&&ROLE[rk]&&ROLE[rk].big;return ids.map((id,i)=>[id,u[id]?u[id].n:0,i,big&&isBW(EX(id))?1:0]).sort((a,b)=>(a[3]-b[3])||(b[1]-a[1])||(a[2]-b[2])).map(x=>x[0])}
 function pickRole(rk,used,u,av){return rankIds(roleCands(rk),u,rk).find(id=>!used.has(id)&&!av.has(id)&&EX(id).type!=='t')||null}
 function avoidSet(id,on){const a=new Set(S.settings.avoid||[]);if(on)a.add(id);else a.delete(id);S.settings.avoid=[...a];save('settings')}
-let LH=null,LHS=null;
-function lastHit(){const Ls=sesList();if(LH&&LHS===Ls)return LH;const L={};for(const s of Ls)for(const it of s.items){if(!hard(it.sets).length)continue;const m=EX(it.exId).m;for(const k of [m,cbm(m)])if(L[k]==null)L[k]=s.start}LHS=Ls;LH=L;return L}
+let LH=null,LHS=null,LHH={};
+/* last time each muscle was trained as the main muscle (LH) and as a helper (LHH) */
+function lastHit(){const Ls=sesList();if(LH&&LHS===Ls)return LH;const L={},H={};for(const s of Ls)for(const it of s.items){if(!hard(it.sets).length)continue;const e=EX(it.exId),m=e.m;for(const k of [m,cbm(m)])if(L[k]==null)L[k]=s.start;for(const x of e.sec)for(const k of (x==='lback'?[x]:[x,cbm(x)]))if(H[k]==null)H[k]=s.start}LHS=Ls;LH=L;LHH=H;return L}
 const agoD=d=>d<=0?'today':d===1?'yesterday':d+' days ago';
-function wzSuggest(){if(S.settings.smart!==false&&nextUp()){const sp=smartPick();if(sp)return{f:sp.f,n:sp.name,why:sp.why}}const sf=smartFocus();return sf?{f:sf.f,n:sf.name,why:sf.why}:null}
+function wzSuggest(){const sp=S.settings.smart!==false?smartPick():smartFocus();return sp?{f:sp.f,n:sp.name,why:sp.why}:null}
 const slKey=s=>s.add?'a:'+s.exId:String(s.k0);
 const restTxt=h=>h>=999?'not trained lately':h<24?'trained in the last day':'rested '+Math.floor(h/24)+' day'+(Math.floor(h/24)===1?'':'s');
 function wzOpen(f){if(S.active.w){toast('Finish or discard the workout you\'re in first.');R={tab:'today'};closeSheet();render();return}
@@ -1639,7 +1658,7 @@ const A={
   guide:d=>guideSheet(d.id),
   gflip:(d,b)=>{b.classList.add('man');b.classList.toggle('fin')},
   start:d=>wzOn()?wzOpen('d:'+d.p+':'+d.d):startDay(d.p,d.d),
-  wz:()=>wzOpen(),
+  wz:d=>wzOpen(d&&d.f),
   wzT:d=>{WZ.m=+d.v;wzBuild();wzPaint()},
   wzF:d=>{if(WZ.f!==d.f){WZ.f=d.f;WZ.rep={};WZ.rm=new Set();WZ.add=[];WZ.ord=null;WZ.ssOff=null}wzBuild();wzPaint()},
   wzSwap:d=>{const sl=WZ.list[+d.k];if(!sl)return;swapSheet(sl.exId,sl.role,id=>{if(sl.add)WZ.add[WZ.add.indexOf(sl.exId)]=id;else WZ.rep[sl.k0]=id;wzBuild();wzPaint()},WZ.list.map(x=>x.exId))},
@@ -1833,7 +1852,7 @@ window.addEventListener('pagehide',persistNow);
 window.addEventListener('online',()=>kick());
 
 /* ---------- help + feedback ---------- */
-const VER='5.7';
+const VER='5.7.1';
 const FBK={bug:['Bug','Something broke or looked wrong'],idea:['Idea','A feature or change you\'d like'],confusing:['Confusing','You weren\'t sure what to do'],love:['Love it','Something that works really well']};
 let FB={k:'bug',t:'',inc:true};
 function helpSheet(){openSheet('<h2>Help</h2><div class="opts"><button data-act="tour"><b>How 2 Hard works</b><span>A one-minute flick-through of every feature.</span></button><button data-act="feedback"><b>Send feedback</b><span>Found a bug, got stuck or have an idea? Send it in a few taps.</span></button></div>')}
