@@ -577,7 +577,7 @@ const LOGO='<img class="logo" src="img/logo.png?v=2" width="32" height="32" alt=
 const mtag=m=>'<span class="mtag" style="--mc:'+(MC[m]||'#888')+'">'+(MLAB[m]||'')+'</span>';
 const mtags=(e,lab)=>{const sec=(e.sec||[]).filter(m=>MLAB[m]&&m!==e.m);return (lab?'<span class="tk">Main</span>':'')+mtag(e.m)+(sec.length&&lab?'<span class="tk">Also</span>':'')+sec.map(m=>'<span class="mtag sec" style="--mc:'+(MC[m]||'#888')+'">'+MLAB[m]+'</span>').join('')};
 const MLAB={chest:'Chest',back:'Back',uchest:'Upper chest',mchest:'Mid chest',lchest:'Lower chest',lats:'Lats',uback:'Upper back',lback:'Lower back',shoulders:'Shoulders',fdelt:'Front delts',sdelt:'Side delts',rdelt:'Rear delts',biceps:'Biceps',triceps:'Triceps',quads:'Quads',hamstrings:'Hamstrings',glutes:'Glutes',calves:'Calves',core:'Core'};
-const EQ={barbell:['Barbell',2.5],dumbbell:['Dumbbell',2],machine:['Machine',5],cable:['Cable',2.5],smith:['Smith machine',2.5],ez:['EZ bar',2.5],kettlebell:['Kettlebell',4],bodyweight:['Bodyweight',2.5]};
+const EQ={barbell:['Barbell',2.5],dumbbell:['Dumbbell',2.5],machine:['Machine',5],cable:['Cable',2.5],smith:['Smith machine',2.5],ez:['EZ bar',2.5],kettlebell:['Kettlebell',4],bodyweight:['Bodyweight',2.5]};
 const TYPES={w:'Weight × reps',bw:'Bodyweight reps',t:'Time'};
 const BUILT=`bench|Barbell bench press|mchest|triceps,fdelt|barbell
 incbench|Incline barbell bench press|uchest|fdelt,triceps|barbell
@@ -1886,7 +1886,7 @@ window.addEventListener('pagehide',persistNow);
 window.addEventListener('online',()=>kick());
 
 /* ---------- help + feedback ---------- */
-const VER='5.8';
+const VER='5.8.1';
 const FBK={bug:['Bug','Something broke or looked wrong'],idea:['Idea','A feature or change you\'d like'],confusing:['Confusing','You weren\'t sure what to do'],love:['Love it','Something that works really well']};
 let FB={k:'bug',t:'',inc:true};
 function helpSheet(){openSheet('<h2>Help</h2><div class="opts"><button data-act="tour"><b>How 2 Hard works</b><span>A one-minute flick-through of every feature.</span></button><button data-act="feedback"><b>Send feedback</b><span>Found a bug, got stuck or have an idea? Send it in a few taps.</span></button></div>')}
